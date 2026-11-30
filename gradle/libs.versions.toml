@@ -1,0 +1,7 @@
+[versions]
+openJavaFormat = "21.1.2"
+spotless = "8.12.0"
+
+[libraries]
+openJavaFormat-gradlePlugin = { module = "dev.openjavaformat.java-format:dev.openjavaformat.java-format.gradle.plugin", version.ref = "openJavaFormat" }
+spotless-gradlePlugin = { module = "com.diffplug.spotless:com.diffplug.spotless.gradle.plugin", version.ref = "spotless" }
