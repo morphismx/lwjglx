@@ -1,0 +1,22 @@
+# Audited, intentional LWJGL 2 -> LWJGL 3 API differences asserted for exact equality
+# by `verifyCoverage` (`actualGaps == knownGaps`). Zero unlinked classes/methods/fields exist.
+
+# LWJGL 2 PointerBuffer exposed four `protected final` NIO-buffer backing fields. LWJGL 3
+# PointerBuffer extends `CustomBuffer<PointerBuffer>` backed by off-heap address/container,
+# and LWJGL 2 callers use `PointerBuffer.getBuffer()` (implemented by PointerBufferPatch).
+API_FIELD org/lwjgl/PointerBuffer.pointers:Ljava/nio/ByteBuffer;
+API_FIELD org/lwjgl/PointerBuffer.view:Ljava/nio/Buffer;
+API_FIELD org/lwjgl/PointerBuffer.view32:Ljava/nio/IntBuffer;
+API_FIELD org/lwjgl/PointerBuffer.view64:Ljava/nio/LongBuffer;
+
+# Upstream LWJGL 3 compile-time constant value updates/spec bugfixes (Java inlines
+# `public static final int` into caller bytecode at compile time; LWJGL 3's spec-correct
+# values are intentionally preserved so LWJGL 3 callers are not broken):
+# - ALC10.ALC_INVALID: 0 -> -1
+# - APPLEElementArray.GL_ELEMENT_ARRAY_*_APPLE: 0x8768..0x876A -> 0x8A0C..0x8A0E
+# - NVBlendEquationAdvanced.GL_UNCORRELATED_NV: 0x9282 -> 0x8521
+API_FIELD_CHANGE org/lwjgl/openal/ALC10.ALC_INVALID:I
+API_FIELD_CHANGE org/lwjgl/opengl/APPLEElementArray.GL_ELEMENT_ARRAY_APPLE:I
+API_FIELD_CHANGE org/lwjgl/opengl/APPLEElementArray.GL_ELEMENT_ARRAY_POINTER_APPLE:I
+API_FIELD_CHANGE org/lwjgl/opengl/APPLEElementArray.GL_ELEMENT_ARRAY_TYPE_APPLE:I
+API_FIELD_CHANGE org/lwjgl/opengl/NVBlendEquationAdvanced.GL_UNCORRELATED_NV:I

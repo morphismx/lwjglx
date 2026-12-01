@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 206 182" role="img" aria-label="LWJGLX">
+  <defs>
+    <linearGradient id="face" y1="0" x1="0" x2="100%" y2="0">
+      <stop stop-color="#d7d7d7" offset="0" />
+      <stop stop-color="#e7e7e7" offset=".5" />
+      <stop stop-color="#d7d7d7" offset="1" />
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="100%">
+      <stop stop-color="#d8d8d8" offset="0" />
+      <stop stop-color="#a3a3a3" offset="1" />
+    </linearGradient>
+    <symbol id="btn-key" viewBox="0 0 60 60">
+      <rect x="0" y="0" rx="3" ry="3" width="54" height="58" fill="url(#bevel)" />
+      <rect x="2" y="1" rx="3" ry="3" width="50" height="50" stroke-width="0.25" stroke="#fff" fill="url(#face)" />
+    </symbol>
+  </defs>
+  <use xlink:href="#btn-key" x="0" y="0" width="60" height="60" />
+  <use xlink:href="#btn-key" x="60" y="0" width="60" height="60" />
+  <use xlink:href="#btn-key" x="120" y="0" width="60" height="60" />
+  <rect fill="#3c3cff" opacity="0.25" x="120" y="0" rx="3" ry="3" width="54" height="58" stroke="none" />
+  <use xlink:href="#btn-key" x="22" y="62" width="60" height="60" />
+  <use xlink:href="#btn-key" x="82" y="62" width="60" height="60" />
+  <rect fill="#3c3c3c" opacity="0.35" x="82" y="62" rx="3" ry="3" width="54" height="58" stroke="none" />
+  <use xlink:href="#btn-key" x="142" y="62" width="60" height="60" />
+  <use xlink:href="#btn-key" x="32" y="124" width="60" height="60" />
+  <rect fill="#3c3c3c" opacity="0.35" x="32" y="124" rx="3" ry="3" width="54" height="58" stroke="none" />
+  <use xlink:href="#btn-key" x="92" y="124" width="60" height="60" />
+  <rect fill="#3c3c3c" opacity="0.35" x="92" y="124" rx="3" ry="3" width="54" height="58" stroke="none" />
+  <use xlink:href="#btn-key" x="152" y="124" width="60" height="60" />
+  <rect fill="#3c3c3c" opacity="0.35" x="152" y="124" rx="3" ry="3" width="54" height="58" stroke="none" />
+  <path id="lwjglx-glyph" fill="#222" d="M 130 30.4 L 132.8 30.4 L 135.67 34.634426 L 138.54 30.4 L 141.34 30.4 L 137.07 36.7 L 141.34 43 L 138.54 43 L 135.67 38.765574 L 132.8 43 L 130 43 L 134.27 36.7 Z"/>
+</svg>

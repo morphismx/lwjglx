@@ -6,9 +6,11 @@ jetbrainsAnnotations = "26.1.0"
 jspecify = "1.0.1"
 junit = "6.0.0"
 lwjgl2 = "2.9.4-nightly-20150209"
+lwjgl2Secondary = "2.9.1"
 lwjgl3 = "3.4.3"
 nullaway = "0.14.4"
 openJavaFormat = "21.1.2"
+picocli = "4.7.7"
 spotless = "8.12.0"
 
 [libraries]
@@ -29,6 +31,8 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 
 lwjgl2-core = { module = "org.lwjgl.lwjgl:lwjgl", version.ref = "lwjgl2" }
 lwjgl2-util = { module = "org.lwjgl.lwjgl:lwjgl_util", version.ref = "lwjgl2" }
+lwjgl2-secondary-core = { module = "org.lwjgl.lwjgl:lwjgl", version.ref = "lwjgl2Secondary" }
+lwjgl2-secondary-util = { module = "org.lwjgl.lwjgl:lwjgl_util", version.ref = "lwjgl2Secondary" }
 
 lwjgl3-core = { module = "org.lwjgl:lwjgl", version.ref = "lwjgl3" }
 lwjgl3-glfw = { module = "org.lwjgl:lwjgl-glfw", version.ref = "lwjgl3" }
@@ -39,6 +43,7 @@ lwjgl3-opengl = { module = "org.lwjgl:lwjgl-opengl", version.ref = "lwjgl3" }
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 
 openJavaFormat-gradlePlugin = { module = "dev.openjavaformat.java-format:dev.openjavaformat.java-format.gradle.plugin", version.ref = "openJavaFormat" }
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 spotless-gradlePlugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
 
 [bundles]
@@ -50,6 +55,10 @@ asm = [
 lwjgl2-api = [
     "lwjgl2-core",
     "lwjgl2-util",
+]
+lwjgl2-secondary-api = [
+    "lwjgl2-secondary-core",
+    "lwjgl2-secondary-util",
 ]
 lwjgl3-api = [
     "lwjgl3-core",

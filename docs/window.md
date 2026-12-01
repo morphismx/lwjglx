@@ -2,7 +2,7 @@
 
 本文档定义 `net.morphismmc.lwjglx.api` 的宿主窗口/输入/上下文桥接契约、Java 8+ 不可变值类型，以及坐标系换算与线程上下文同步规范。
 
-> **导航**：[文档索引](README.md) | 关联专题：[架构总览](architecture.md) · [SHIM 策略](shim.md) · [PATCH 与合并引擎](patch.md) · [构建与校验](build.md) · [实施路线图](roadmap.md)
+> **导航**：[文档索引](README.md) | 关联专题：[架构总览](architecture.md) · [SHIM 策略](shim.md) · [调用规划](plan.md) · [PATCH 与合并引擎](patch.md) · [构建与校验](build.md) · [实施路线图](roadmap.md)
 
 ---
 

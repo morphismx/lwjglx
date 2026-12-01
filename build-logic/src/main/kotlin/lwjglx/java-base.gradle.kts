@@ -53,6 +53,7 @@ spotless {
     lineEndings = LineEnding.UNIX
 
     java {
+        target("src/**/*.java")
         endWithNewline()
     }
 

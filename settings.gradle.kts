@@ -18,7 +18,7 @@ dependencyResolutionManagement {
                 }
             }
             filter {
-                includeGroup("org.lwjgl.lwjgl")
+                includeVersionByRegex("org.lwjgl.lwjgl", ".*", ".*-nightly-.*")
             }
         }
     }

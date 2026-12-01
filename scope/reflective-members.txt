@@ -1,0 +1,8 @@
+# Reflective members accessed internally or by legacy LWJGL 2 mods, verified by `:verifyCoverage`.
+# Format: CLASS <internalName> | FIELD <owner>.<name>:<desc> | METHOD <owner>.<name>(<args>)<ret>
+FIELD org/lwjgl/opengl/PixelFormat.floating_point_packed:Z
+FIELD org/lwjgl/opengl/PixelFormat.colorSamples:I
+METHOD org/lwjgl/opengl/Display.getDrawable()Lorg/lwjgl/opengl/Drawable;
+METHOD org/lwjgl/opengl/GLContext.getCapabilities()Lorg/lwjgl/opengl/ContextCapabilities;
+METHOD org/lwjgl/BufferUtils.createByteBuffer(I)Ljava/nio/ByteBuffer;
+METHOD org/lwjgl/PointerBuffer.getPointerSize()I

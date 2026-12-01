@@ -2,7 +2,7 @@
 
 本文档定义 `build-logic` 的双端类图与双版本源基线底座、`@LWJGL2Api` 自动打标规范、生成/烘焙/报告任务契约，以及纳入 `./gradlew check` 的自动化校验门禁体系与端到端测试闭环。
 
-> **导航**：[文档索引](README.md) | 关联专题：[架构总览](architecture.md) · [SHIM 策略](shim.md) · [PATCH 与合并引擎](patch.md) · [WindowBridge API](window.md) · [实施路线图](roadmap.md)
+> **导航**：[文档索引](README.md) | 关联专题：[架构总览](architecture.md) · [SHIM 策略](shim.md) · [调用规划](plan.md) · [PATCH 与合并引擎](patch.md) · [WindowBridge API](window.md) · [实施路线图](roadmap.md)
 
 ---
 
@@ -12,9 +12,9 @@
 
 1. **隔离的源/目标基线配置（`lwjglx.tooling`）**：
    - 声明源基线 `lwjgl2Api`（主基线 `2.9.4-nightly-20150209`，支持合并次基线 `2.9.1` 构成双版本 LWJGL 2 基线，覆盖 MC 1.7.10–1.12.2）与目标基线 `lwjgl3Api`（`3.4.3`），解析为 `lwjgl2ApiClasspath` / `lwjgl3ApiClasspath`（`isCanBeConsumed = false`），严禁 LWJGL 2 Jar 泄漏至 `:patch-tool`、`:api`、`:core` 或运行期类路径。
-   - 双版本 LWJGL 2 基线合并追踪每个类与成员的 `origins` 及 `isSecondaryOnly`：`VENDOR` 闭包判定跳过次基线独有方法体避免误杀，`origins` 作为 `@LWJGL2Api` 打标的唯一真源。
+   - 双版本 LWJGL 2 基线合并追踪每个类与成员的 `origins` 及 `isSecondaryOnly`：`VENDOR` 判定跳过次基线独有方法体避免误杀，`origins` 作为 `@LWJGL2Api` 打标的唯一真源。
 2. **共享内存类图服务（`LWJGLClassGraphs` & `ClassGraph`）**：
-   - `LWJGLClassGraphs` 惰性持有源基线 `lwjgl2` 与目标基线 `lwjgl3` 两张 `ClassGraph`；每次构建各读取一次，支持 Multi-Release Jar（最高至 `META-INF/versions/21/`）与 First-Entry-Wins 遮蔽语义。
+   - `LWJGLClassGraphs` 惰性持有源基线 `lwjgl2`、目标基线 `lwjgl3` 以及共享的 `typeResolver` 与默认 `lwjglDiff` 报告；每次构建各读取一次，支持 Multi-Release Jar（最高至 `META-INF/versions/21/`）与 First-Entry-Wins 遮蔽语义；所有消费任务经 `LWJGL2BaselineTask` / `LWJGL3TargetTask` 统一自动注入 `@Nested` 基线输入（含版本字符串 `@Input`）以保证构建缓存完备性。
    - 每张 `ClassGraph` 提供 `rawBytes`（防御性拷贝）、轻量结构树 `nodes`（`SKIP_CODE | SKIP_DEBUG`）、按需全量节点 `fullNode(name)`（保留指令与 `LocalVariableTable`）、双向引用图 `outgoingRefs`/`incomingRefs` 及拓扑拍平视图 `flattened`。
 3. **纯 ASM `TypeResolver`（禁 `Class.forName`）**：
    - 通过 `ClassLoader.getPlatformClassLoader().getResourceAsStream("$internalName.class")` + ASM 解析 JDK 类型层级，提供 `TypeResolver.frameComputingWriter()` 在构建期为 `generateShims`/`generatePatches` 预计算 `V1_8` `StackMapTable`。
@@ -52,7 +52,7 @@ public @interface LWJGL2Api {
 | **`:core:generateConstantsSource`** | 常量生成 | `lwjgl2ApiClasspath` | `core/build/generated/sources/lwjgl2-constants/` | 生成 `net.morphismmc.lwjglx.generated.*` 只读查表常量源码供 `:core` 内部使用 |
 | **`:shim:generateShims`** | 纯 ASM 生成 | `lwjgl2ApiClasspath`, `lwjgl3ApiClasspath`, `shim/src/main`（仅路径） | `shim/build/generated/shims/`, `shim/build/lwjglx/manual-shims.index`, `shim/build/reports/lwjglx/native-calls.md` | 写出 `manual-shims.index`，直出 `FORWARD`/`VENDOR`/`REBIND`/`CAPABILITIES`/`STUB` `V1_8` `.class`、打标 `@LWJGL2Api` 并汇总 `native-calls.md` |
 | **`:shim:generatedShimsJar`** | 编译辅助 | `shim/build/generated/shims/` | `shim/build/libs/shim-*-generated-shims.jar` | 将自动生成的 Shim 字节码挂载至 `:shim`、`:patch`、`:test` 编译类路径 |
-| **`:patch:generatePatches`** | 纯 ASM 生成 | `lwjgl2ApiClasspath`, `lwjgl3ApiClasspath`, `patch/build/classes/java/main/`, `manual-shims.index` | `patch/build/generated/patches/`, `patch/build/lwjglx/raw-patches.index`, `patch/build/reports/lwjglx/planned-conversions.json` | 跳过手写覆盖签名，按 `MethodNaming` + `CallPlanner` 输出 `V1_8` 委托 `.class`、缺失 `ConstantValue` 及不可规划异常桩 |
+| **`:patch:generatePatches`** | 纯 ASM 生成 | `lwjgl2Baseline`, `lwjgl3ApiClasspath`, `patch/build/classes/java/main/` | `patch/build/generated/patches/`, `patch/build/lwjglx/raw-patches.index`, `patch/build/reports/lwjglx/planned-conversions.json` | 跳过手写覆盖签名，经 `CallPlanner` 输出 `V1_8` 委托 `.class`、缺失 `ConstantValue` 及不可规划异常桩 |
 | **`:patch:bakePatches`** | 1:1 预烘焙 | `patch/build/classes/java/main/`, `patch/build/generated/patches/`, `raw-patches.index`, `lwjgl2ApiClasspath` | `patch/build/generated/baked-patches/lwjglx/patches/**`, `/lwjglx/patch.index` | 通过 `JavaExec` 调用 `:patch-tool` `cli` 源集执行 `ClassPatcher.bake` 1:1 烘焙 `BakedPatch`、打标 `@LWJGL2Api` 并写出 SHA-256 `digest` 清单 |
 | **`problemsReport`** | 诊断报告 | 最终运行期类图（`EffectiveGraph`） | `build/reports/lwjglx/problems.md` | 纯诊断导出四类问题清单（不承担失败门禁断言） |
 | **`scaffoldShim`**（按需） | 开发脚手架 | `lwjgl2ApiClasspath`, `--shim=<fqcn>` | `build/shim-skeletons/<pkg>/<Name>.java` | 从 LWJGL 2 字节码生成含字面量常量与方法桩的手写门面骨架 |

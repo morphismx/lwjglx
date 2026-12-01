@@ -17,9 +17,11 @@ dependencies {
 
     implementation(libs.asm)
     implementation(libs.asm.tree)
+    implementation(libs.asm.commons)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.asm.util)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

@@ -25,7 +25,7 @@ dependencies {
 }
 
 tasks.compileJava {
-    options.release.convention(8)
+    options.release.convention(lwjglx.javaVersion)
 }
 
 tasks.withType<JavaCompile>().configureEach {

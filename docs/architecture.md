@@ -2,7 +2,7 @@
 
 本文档定义 `lwjglx` 的核心约束、LWJGL 2/3 API 三桶分类模型、`patch-tool` 与多子项目无环工程结构，以及双构件发布与宿主接入契约。
 
-> **导航**：[文档索引](README.md) | 关联专题：[SHIM 策略](shim.md) · [PATCH 与合并引擎](patch.md) · [WindowBridge API](window.md) · [构建与校验](build.md) · [实施路线图](roadmap.md)
+> **导航**：[文档索引](README.md) | 关联专题：[SHIM 策略](shim.md) · [调用规划](plan.md) · [PATCH 与合并引擎](patch.md) · [WindowBridge API](window.md) · [构建与校验](build.md) · [实施路线图](roadmap.md)
 
 ---
 
@@ -70,7 +70,7 @@ flowchart TB
 | `org.lwjgl` | 10 | 8 | 2 | 0 | `SHIM`: `Sys`, `MemoryUtil`, `BufferChecks`, `LWJGLUtil`, `PointerWrapper*`; `PATCH`: `BufferUtils`, `PointerBuffer` |
 | `org.lwjgl.input` | 5 | 5 | 0 | 0 | `Keyboard`, `Mouse`, `Cursor`, `Controller`, `Controllers` |
 | `org.lwjgl.openal` | 11 | 6 | 5 | 0 | `SHIM`: `ALCcontext`, `ALCdevice`, `EFX10`, `EFXUtil`, `OpenALException`, `Util`; `PATCH`: `AL`, `AL10`, `AL11`, `ALC10`, `ALC11` |
-| `org.lwjgl.opencl` (+ `.api`) | 57 | 57 | 0 | 0 | 不引入 `lwjgl-opencl`：纯常量/异常走 `VENDOR`，其余走 `STUB` |
+| `org.lwjgl.opencl` (+ `.api`) | 57 | 57 | 0 | 0 | 不引入 `lwjgl-opencl`：链接安全的纯 Java 类走 `VENDOR`，其余走 `STUB` |
 | `org.lwjgl.opengl` | 357 | 103 | 100 | 154 | 154 个兼容扩展走 `PASS`；`GL11`..`GL45` 等 100 类走 `PATCH`；窗口/上下文/旧扩展 103 类走 `SHIM` |
 | `org.lwjgl.opengles` | 1 | 1 | 0 | 0 | `ContextAttribs` |
 | `org.lwjgl.util` | 17 | 17 | 0 | 0 | `Color`, `Point`, `Dimension`, `Rectangle`, `Readable*`/`Writable*`, `Timer`, `WaveData`, `XPMFile`, `Display` |
@@ -101,7 +101,7 @@ lwjglx/
 ├── build-logic/              # [includeBuild] 约定插件与构建工具链
 │   ├── .../lwjglx/           # 预编译插件与 DSL（java-base / java-library / tooling + lwjglx { javaVersion / nullaway }）
 │   └── .../net/morphismmc/lwjglx/tooling/
-│                             # LWJGLClassGraphs、task/、graph/、diff/、plan/、generate/、verify/
+│                             # LWJGLClassGraphs, LWJGLBaselineInputs, support/, graph/, diff/, plan/, generate/, shim/, patch/, task/, verify/
 ├── patch-tool/               # [:patch-tool] 纯 ASM 字节码补丁引擎（内部子项目，复用 lwjglx.java-library，不单独发布）
 │   ├── src/main/.../net/morphismmc/lwjglx/patchtool/
 │   │                         # ClassPatcher, PatchApplier, StampCodec, @Patch, @Replace, @PatchConstructor, @PatchStamp
@@ -115,7 +115,7 @@ lwjglx/
 │   └── .../net/morphismmc/lwjglx/
 │                             # @LWJGL2Api (RetentionPolicy.CLASS), ALState, BufferBounds, DebugCallbacks, GLClientArrays, GLNativeDispatch, KeyMappings, NativeViews, PointerBuffers
 ├── shim/                     # [:shim] 单源集 main，仅含 LWJGL 2 原有手写类
-│   └── .../org/lwjgl/        # (root), input/, openal/, opengl/ (含包级 APIUtil/StateTracker/References), util/glu/
+│   └── .../org/lwjgl/        # (root), input/, openal/, opengl/ (含包级 APIUtil/StateTracker/References)
 ├── patch/                    # [:patch] MANUAL @Patch 类
 │   └── .../org/lwjgl/        # (root), openal/, opengl/
 └── src/                      # [根项目 :] 聚合打包 lwjglx.jar、跨模块门禁与端到端测试
@@ -182,13 +182,13 @@ flowchart TB
     Patch --> Ver
 ```
 
-> `:shim:generateShims` 产出的 `REBIND` 与 `ContextCapabilities` 直接由纯 ASM 输出 `V1_8` `.class` 至 `shim/build/generated/shims/`，不经 `javac` 针对 `:shim` 编译；其对 `APIUtil`/`StateTracker`/`References`/`GLChecks` 的符号可达性在 L6 `:verifyCoverage` 整图校验。
+> `:shim:generateShims` 产出的 `VENDOR`、`REBIND` 与 `ContextCapabilities` 直接由纯 ASM 输出 `V1_8` `.class` 至 `shim/build/generated/shims/`，不经 `javac` 针对 `:shim` 编译；它们在运行期允许引用 `:shim`（`MANUAL`/`FORWARD`/`VENDOR`/`REBIND`）与 `:patch` 注入的成员（如 `org.lwjgl.util.glu.*` 调用经 `GL11` 补丁恢复的 `GL11.glMultMatrix`/`glGetInteger`，`REBIND` 调用 `APIUtil`/`StateTracker`/`References`/`GLChecks`），全部符号可达性在 L6 `:verifyCoverage` 整图校验。
 
 编码与任务编排须严格遵守 **4 条防成环约束**：
 
 1. **`:core` 零反向依赖**：`net.morphismmc.lwjglx.*` 运行时引擎仅使用 `long` 句柄及 JDK / LWJGL 3 / `:api` 类型，严禁引用任何 `org.lwjgl.*` Shim 或 Patch 类型。
 2. **`:shim:generateShims` 仅扫描源文件路径**：仅读取 `shim/src/main` 文件路径生成 `manual-shims.index`，严禁消费 `:shim:compileJava` 输出，避免 `generateShims -> generatedShimsJar -> compileJava -> generateShims` 成环。
-3. **`:shim` 零 `:patch` 依赖**：`:shim` 访问共有类时必须直调 LWJGL 3 原生签名（如 `EFXUtil` 读 `ALState` 后直调 LWJGL 3 `ALC10.alcIsExtensionPresent(long, CharSequence)`，`org.lwjgl.util.glu.*` 直调 `GL11.glGetFloatv`），严禁调用 `:patch` 才注入的 LWJGL 2 签名。
+3. **`:shim` 编译期零 `:patch` 依赖（纯 ASM 生成产物运行期可引用 `:patch` 与 `:shim` 成员）**：`shim/src/main` 手写源码在 `:shim:compileJava` 阶段不依赖 `:patch`，访问共有类时须直调 LWJGL 3 原生签名（如 `DrawableGL` 直调 LWJGL 3 `GL11.glClearColor`/`glClear`，`WaveData` 直用 LWJGL 3 `AL10` 常量）；构建期直接输出 `.class` 的 `VENDOR` / `REBIND` 产物（如 `org.lwjgl.util.glu.*`、`org.lwjgl.openal.EFXUtil`/`Util`）不参与 `javac` 编译，运行期允许引用 `:patch` 与 `:shim` 成员并由 L6 `:verifyCoverage` 校验闭环。
 4. **`build-logic -> lwjglx (:patch-tool -> :api -> :core -> :shim -> :patch -> :)` 无环构建边界**：`build-logic` 是仓库唯一的 Composite Build（`includeBuild("build-logic")`），统一承载约定插件与构建工具链，严禁在编译期依赖主工程任何子项目（包括 `:patch-tool`、`:api`、`:core`、`:shim`、`:patch`）；`:patch-tool` 作为根工程普通子项目复用 `lwjglx.java-library`（`lwjglx { javaVersion = 8; nullaway = true }`），其构建期 CLI 入口隔离在独立 `cli` SourceSet 中（绝不打入 `lwjglx-api.jar` / `lwjglx.jar`），由 `build-logic` 的 `bakePatches`、`verifyCoverage`、`patchJars` 任务在运行期经 `JavaExec` 子进程调用。
 
 ---

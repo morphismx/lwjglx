@@ -1,6 +1,6 @@
 # 分阶段实施路线图（Roadmap）
 
-> **关联专题**：[文档索引](README.md) | [架构总览与工程布局](architecture.md) | [SHIM 策略](shim.md) | [PATCH 与合并引擎](patch.md) | [WindowBridge API](window.md) | [构建与校验](build.md)
+> **关联专题**：[文档索引](README.md) | [架构总览与工程布局](architecture.md) | [SHIM 策略](shim.md) | [调用规划](plan.md) | [PATCH 与合并引擎](patch.md) | [WindowBridge API](window.md) | [构建与校验](build.md)
 
 ```mermaid
 flowchart LR
@@ -34,7 +34,7 @@ flowchart LR
 
 - **交付物**：
   1. `lwjglx.tooling` 与 `ClassGraph` 支持双版本 LWJGL 2 基线合并（`2.9.4-nightly ∪ 2.9.1`，追踪 `origins` 与 `isSecondaryOnly`）、惰性 `fullNode`、`TypeResolver`（`PlatformClassLoader` + ASM，零 `Class.forName`）及 `frameComputingWriter()`。
-  2. `net.morphismmc.lwjglx.tooling.plan` 规划器（`MethodNaming`、`NativeAnnotations`、`CTypeRegistry`、`PointerHandles`、`ConversionRules`、`CallPlan`、`CallPlanner`）。
+  2. `net.morphismmc.lwjglx.tooling.plan` 规划器（对外契约 `CallPlan`、`CallPlanner` + 内部 4 阶段管线 `plan.pipeline`：`CandidateResolver`、`TargetMetadataReader`、`CType`、`CallMatcher`、`ParamRules`、`CallGuardDetector`）。
   3. `:patch-tool` 新增独立 `cli` SourceSet（与 `main` 及发布包隔离）提供烘焙/合并/离线打补丁 CLI 入口；`net.morphismmc.lwjglx.tooling.generate` 生成与烘焙套件（`:core:generateConstantsSource`、`:shim:generateShims` + `:shim:generatedShimsJar`、`:shim:finalizeShims` + `scaffoldShim`、`:patch:generatePatches`、`:patch:bakePatches` 及离线 `patchJars`），涉及 `ClassPatcher`/`PatchApplier` 的任务通过 `JavaExec` 调用 `:patch-tool` `cli` 源集。
 - **验收标准**：
   `./gradlew checkSplitPackage :core:generateConstantsSource :shim:generateShims :shim:generatedShimsJar :shim:compileJava :shim:finalizeShims :patch:compileJava :patch:generatePatches :patch:verifyPatches :patch:bakePatches` 全链路通过。
