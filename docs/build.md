@@ -1,6 +1,6 @@
-# 构建工具链与自动化校验体系（`build-logic/tooling`）
+# 构建工具链与自动化校验体系（`build-logic`）
 
-本文档定义 `build-logic/tooling` 的双端类图与双版本源基线底座、`@LWJGL2Api` 自动打标规范、生成/烘焙/报告任务契约，以及纳入 `./gradlew check` 的自动化校验门禁体系与端到端测试闭环。
+本文档定义 `build-logic` 的双端类图与双版本源基线底座、`@LWJGL2Api` 自动打标规范、生成/烘焙/报告任务契约，以及纳入 `./gradlew check` 的自动化校验门禁体系与端到端测试闭环。
 
 > **导航**：[文档索引](README.md) | 关联专题：[架构总览](architecture.md) · [SHIM 策略](shim.md) · [PATCH 与合并引擎](patch.md) · [WindowBridge API](window.md) · [实施路线图](roadmap.md)
 
@@ -8,10 +8,10 @@
 
 ## 1. 双端类图与双版本源基线底座（`LWJGLClassGraphs` & `TypeResolver`）
 
-所有分析、纯 ASM 生成、1:1 烘焙与校验任务统一收敛在 `build-logic/tooling`（编译期直接依赖 `patch-tool`），通过 `@ServiceReference(LWJGLApiBaselinePlugin.SERVICE_NAME)` 共享 `LWJGLClassGraphs` `BuildService`：
+所有分析、纯 ASM 生成、1:1 烘焙与校验任务统一收敛在 `build-logic`（`net.morphismmc.lwjglx.tooling.**`；涉及 `ClassPatcher` / `PatchApplier` 的任务经 `JavaExec` 子进程调用 `:patch-tool` 独立 `cli` SourceSet），通过 `@ServiceReference(LWJGLClassGraphs.SERVICE_NAME)` 共享 `LWJGLClassGraphs` `BuildService`：
 
-1. **隔离的源/目标基线配置（`LWJGLApiBaselinePlugin`）**：
-   - 声明源基线 `lwjgl2Api`（主基线 `2.9.4-nightly-20150209`，支持合并次基线 `2.9.1` 构成双版本 LWJGL 2 基线，覆盖 MC 1.7.10–1.12.2）与目标基线 `lwjgl3Api`（`3.4.3`），解析为 `lwjgl2ApiClasspath` / `lwjgl3ApiClasspath`（`isCanBeConsumed = false`），严禁 LWJGL 2 Jar 泄漏至 `patch-tool`、`:api`、`:core` 或运行期类路径。
+1. **隔离的源/目标基线配置（`lwjglx.tooling`）**：
+   - 声明源基线 `lwjgl2Api`（主基线 `2.9.4-nightly-20150209`，支持合并次基线 `2.9.1` 构成双版本 LWJGL 2 基线，覆盖 MC 1.7.10–1.12.2）与目标基线 `lwjgl3Api`（`3.4.3`），解析为 `lwjgl2ApiClasspath` / `lwjgl3ApiClasspath`（`isCanBeConsumed = false`），严禁 LWJGL 2 Jar 泄漏至 `:patch-tool`、`:api`、`:core` 或运行期类路径。
    - 双版本 LWJGL 2 基线合并追踪每个类与成员的 `origins` 及 `isSecondaryOnly`：`VENDOR` 闭包判定跳过次基线独有方法体避免误杀，`origins` 作为 `@LWJGL2Api` 打标的唯一真源。
 2. **共享内存类图服务（`LWJGLClassGraphs` & `ClassGraph`）**：
    - `LWJGLClassGraphs` 惰性持有源基线 `lwjgl2` 与目标基线 `lwjgl3` 两张 `ClassGraph`；每次构建各读取一次，支持 Multi-Release Jar（最高至 `META-INF/versions/21/`）与 First-Entry-Wins 遮蔽语义。
@@ -53,7 +53,7 @@ public @interface LWJGL2Api {
 | **`:shim:generateShims`** | 纯 ASM 生成 | `lwjgl2ApiClasspath`, `lwjgl3ApiClasspath`, `shim/src/main`（仅路径） | `shim/build/generated/shims/`, `shim/build/lwjglx/manual-shims.index`, `shim/build/reports/lwjglx/native-calls.md` | 写出 `manual-shims.index`，直出 `FORWARD`/`VENDOR`/`REBIND`/`CAPABILITIES`/`STUB` `V1_8` `.class`、打标 `@LWJGL2Api` 并汇总 `native-calls.md` |
 | **`:shim:generatedShimsJar`** | 编译辅助 | `shim/build/generated/shims/` | `shim/build/libs/shim-*-generated-shims.jar` | 将自动生成的 Shim 字节码挂载至 `:shim`、`:patch`、`:test` 编译类路径 |
 | **`:patch:generatePatches`** | 纯 ASM 生成 | `lwjgl2ApiClasspath`, `lwjgl3ApiClasspath`, `patch/build/classes/java/main/`, `manual-shims.index` | `patch/build/generated/patches/`, `patch/build/lwjglx/raw-patches.index`, `patch/build/reports/lwjglx/planned-conversions.json` | 跳过手写覆盖签名，按 `MethodNaming` + `CallPlanner` 输出 `V1_8` 委托 `.class`、缺失 `ConstantValue` 及不可规划异常桩 |
-| **`:patch:bakePatches`** | 1:1 预烘焙 | `patch/build/classes/java/main/`, `patch/build/generated/patches/`, `raw-patches.index`, `lwjgl2ApiClasspath` | `patch/build/generated/baked-patches/lwjglx/patches/**`, `/lwjglx/patch.index` | 直接调用 `patch-tool` 的 `ClassPatcher.bake` 1:1 烘焙 `BakedPatch`、打标 `@LWJGL2Api` 并写出 SHA-256 `digest` 清单 |
+| **`:patch:bakePatches`** | 1:1 预烘焙 | `patch/build/classes/java/main/`, `patch/build/generated/patches/`, `raw-patches.index`, `lwjgl2ApiClasspath` | `patch/build/generated/baked-patches/lwjglx/patches/**`, `/lwjglx/patch.index` | 通过 `JavaExec` 调用 `:patch-tool` `cli` 源集执行 `ClassPatcher.bake` 1:1 烘焙 `BakedPatch`、打标 `@LWJGL2Api` 并写出 SHA-256 `digest` 清单 |
 | **`problemsReport`** | 诊断报告 | 最终运行期类图（`EffectiveGraph`） | `build/reports/lwjglx/problems.md` | 纯诊断导出四类问题清单（不承担失败门禁断言） |
 | **`scaffoldShim`**（按需） | 开发脚手架 | `lwjgl2ApiClasspath`, `--shim=<fqcn>` | `build/shim-skeletons/<pkg>/<Name>.java` | 从 LWJGL 2 字节码生成含字面量常量与方法桩的手写门面骨架 |
 | **`patchJars`**（按需） | 离线工具 | `baked-patches`, `lwjgl3ApiClasspath`, `NOTICE` | `build/patched/lwjglx-patched-*.jar` | 本地离线预打补丁调试工具（不随 Maven 发布） |
@@ -77,20 +77,22 @@ public @interface LWJGL2Api {
 | 任务 | 类别 | 核心输入 | 输出产物 | 职责摘要 |
 | :--- | :--- | :--- | :--- | :--- |
 | **`checkSplitPackage`** | 静态检查 | `lwjgl3ApiClasspath` | `build/reports/lwjglx/split-package.txt` | 校验 LWJGL 3 Jar 未封包且未数字签名 |
-| **`checkAnnotations`** | 静态检查 | 手写 `.java` 源码、`patch-tool`/`:api`/`:core` 源码根 | `build/reports/lwjglx/annotation-policy.txt` | 校验 JSpecify/JetBrains 注解隔离与 `@NullMarked` 包约定 |
+| **`checkAnnotations`** | 静态检查 | 手写 `.java` 源码、`:patch-tool`/`:api`/`:core` 源码根 | `build/reports/lwjglx/annotation-policy.txt` | 校验 JSpecify/JetBrains 注解隔离与 `@NullMarked` 包约定 |
 | **`:shim:finalizeShims`** | 门禁与打标 | `lwjgl2ApiClasspath`, `shim/build/classes/java/main/`, `shim/src/main` | `shim/build/classes/shims/` | 公开类反向 API 一致性校验并按 `origins` 写入 `@LWJGL2Api` |
 | **`:patch:verifyPatches`** | 语义门禁 | `patch/build/classes/java/main/`, `patch/build/generated/patches/`, `raw-patches.index`, `lwjgl3ApiClasspath` | `patch/build/reports/lwjglx/patch-verification.txt` | 校验全部 Patch `.class` 注解、无状态与流式安全契约 |
 | **`:patch:verifyConversions`** | 语义门禁 | `planned-conversions.json`, `lwjgl3ApiClasspath` | `patch/build/reports/lwjglx/conversions.txt` | 对照 LWJGL 3 `@NativeType` 复核参数与返回值转换 |
 | **`verifyCoverage`** | 语义门禁 | `lwjgl2Api`/`lwjgl3Api`, `shim/build/classes/shims/`, `shim/build/generated/shims/`, `baked-patches`, `scope/known-gaps.txt`, `scope/reflective-members.txt` | `build/reports/lwjglx/coverage-gaps.txt` | 组装 `EffectiveGraph` 校验 100% 链接覆盖率与反射契约 |
 | **`verifyStubs`** | 语义门禁 | `EffectiveGraph`, `scope/known-stubs.txt` | `build/reports/lwjglx/stubs.md` | 严格集合相等校验全部 `throws-only` 方法防退化 |
 | **`verifyCapabilities`** | 语义门禁 | `EffectiveGraph` | `build/reports/lwjglx/capabilities.txt` | 扫描 `ContextCapabilities.<init>` 断言守护能力诚实原则 |
-| **`:test`（含 `legacyFixture`）** | 端到端测试 | `patch-tool` + `:api` + `:core` + `:shim` + `baked-patches` + `lwjgl3ApiClasspath` + `legacyFixture` | 测试报告 | 隔离 ClassLoader 挂载 `LWJGLXTransformer` 验证真实 LWJGL 2 字节码链接与执行 |
+| **`:test`（含 `legacyFixture`）** | 端到端测试 | `:patch-tool` + `:api` + `:core` + `:shim` + `baked-patches` + `lwjgl3ApiClasspath` + `legacyFixture` | 测试报告 | 隔离 ClassLoader 挂载 `LWJGLXTransformer` 验证真实 LWJGL 2 字节码链接与执行 |
+
+- **`build-logic:check`**：根 `./gradlew check` 同步触发 `build-logic` 的工具链单元测试（`ClassGraphTest`、`ClassGraphDifferTest` 等）与严格 `validatePlugins`。
 
 ### 4.1 静态环境与源码规范（`checkSplitPackage` / `checkAnnotations`）
 
 - **`checkSplitPackage`**：扫描 `lwjgl3ApiClasspath` 所有 Jar 的 `META-INF/MANIFEST.MF`（主属性及 `org/lwjgl/` Per-Entry 属性）禁止 `Sealed: true`，并禁止存在 `META-INF/*.SF`/`*.DSA`/`*.RSA`/`*.EC` 签名文件。
-- **`checkAnnotations`**：`org.jspecify.annotations.*` 独占空安全，`org.jetbrains.annotations.*` 独占语义契约；全局源码禁止 `org.jetbrains.annotations.Nullable`/`NotNull` 及通配符 `import org.jetbrains.annotations.*;`。`patch-tool`/`:api`/`:core` 每个生产包必须包含 `@NullMarked package-info.java`，`org/lwjgl/**` 严禁出现 `package-info.java`。
-- **编译器静态分析**：生产模块全部开启 **Error Prone**；`patch-tool`/`:api`/`:core` 开启 **NullAway**（`OnlyNullMarked=true`、`JSpecifyMode=true`、`CheckContracts=true`、`CheckOptionalEmptiness=true`）；`:shim`/`:patch` 关闭 NullAway（避免 LWJGL 3.4.3 `@NullMarked` 误报）；`test`/`legacyFixture` 关闭 Error Prone。
+- **`checkAnnotations`**：`org.jspecify.annotations.*` 独占空安全，`org.jetbrains.annotations.*` 独占语义契约；全局源码禁止 `org.jetbrains.annotations.Nullable`/`NotNull` 及通配符 `import org.jetbrains.annotations.*;`。`:patch-tool`/`:api`/`:core` 每个生产包必须包含 `@NullMarked package-info.java`，`org/lwjgl/**` 严禁出现 `package-info.java`。
+- **编译器静态分析**：生产模块全部通过 `lwjglx.java-library` 开启 **Error Prone**，并通过 `lwjglx { javaVersion = ...; nullaway = ... }` DSL 声明目标版本与空安全检查：`:patch-tool`/`:api`/`:core` 设 `nullaway = true`（`OnlyNullMarked=true`、`JSpecifyMode=true`、`CheckContracts=true`、`CheckOptionalEmptiness=true`）；`:shim`/`:patch` 设 `nullaway = false`（避免 LWJGL 3.4.3 `@NullMarked` 误报）；`test`/`legacyFixture` 关闭 Error Prone。
 
 ### 4.2 `:shim:finalizeShims` 反向 API 一致性门禁
 
@@ -118,7 +120,7 @@ public @interface LWJGL2Api {
 
 ### 4.4 覆盖率、防退化、能力诚实断言与端到端验证
 
-- **`verifyCoverage`**：在内存中组装最终运行期类图（`EffectiveGraph`：`PASS` 取 `lwjgl3`；`SHIM` 取 `shim/build/classes/shims/` + `shim/build/generated/shims/`；`PATCH` 经 `PatchApplier.apply` 真实合并 `baked-patches`），对全部公开类/嵌套类执行 JVMS 链接可达性校验并断言 `actualGaps == knownGaps`（`scope/known-gaps.txt`），同时校验 `scope/reflective-members.txt` 登记的反射目标存在且非仅抛异常占位。
+- **`verifyCoverage`**：通过 `:patch-tool` `cli` 源集经 `JavaExec` 对 `PATCH` 类执行 `PatchApplier.apply` 合并后，组装最终运行期类图（`EffectiveGraph`：`PASS` 取 `lwjgl3`；`SHIM` 取 `shim/build/classes/shims/` + `shim/build/generated/shims/`；`PATCH` 取真实合并后的字节码），对全部公开类/嵌套类执行 JVMS 链接可达性校验并断言 `actualGaps == knownGaps`（`scope/known-gaps.txt`），同时校验 `scope/reflective-members.txt` 登记的反射目标存在且非仅抛异常占位。
 - **`verifyStubs`**：扫描 `EffectiveGraph` 中全部 `throws-only` 方法，与 `scope/known-stubs.txt` 执行严格集合相等校验（防未登记退化或陈旧条目残留），写出 `build/reports/lwjglx/stubs.md`。
 - **`verifyCapabilities`**：扫描 `ContextCapabilities.<init>` 中的 `LDC "GL_*"` 指令，强制断言任何 `alwaysFalse` 或降级为 `STUB` 的扩展均未传入驱动扩展查询（守护能力诚实原则 Capability Honesty），写出 `build/reports/lwjglx/capabilities.txt`。
 - **`problemsReport` / `scanUsage`**：`problemsReport` 基于 `EffectiveGraph` 纯导出 `build/reports/lwjglx/problems.md` 四类诊断清单（`NO_TARGET`、`Manual Method Body`、`Classes with Unvendorable Bodies`、`Capability flags that always read false`）；`scanUsage`（`./gradlew scanUsage -Pjars="path1.jar;path2.jar"`）按需扫描外部模组常量池引用、调用指令与 `@Mixin` 目标，按 `SUPPORTED`/`STUB`/`GAP` 输出频次统计至 `build/reports/lwjglx/usage.md`。

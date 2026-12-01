@@ -23,7 +23,7 @@
 
 ## 2. 后缀逆向折叠（`MethodNaming`）与调用规划（`CallPlanner`）
 
-`build-logic/tooling` 中的 `net.morphismmc.lwjglx.build.plan`（`MethodNaming`、`NativeAnnotations`、`CTypeRegistry`、`PointerHandles`、`ConversionRules`、`CallPlan`、`CallPlanner`）负责确定性路由规划，并由 `DelegatingMethodEmitter` 直出 `V1_8` 委托字节码；无法 100% 确定语义或同分歧义的方法归入 `MANUAL`。
+`build-logic` 中的 `net.morphismmc.lwjglx.tooling.plan`（`MethodNaming`、`NativeAnnotations`、`CTypeRegistry`、`PointerHandles`、`ConversionRules`、`CallPlan`、`CallPlanner`）负责确定性路由规划，并由 `DelegatingMethodEmitter` 直出 `V1_8` 委托字节码；无法 100% 确定语义或同分歧义的方法归入 `MANUAL`。
 
 ### 2.1 OpenGL / OpenAL 类型后缀逆向折叠（`MethodNaming`）
 
@@ -113,7 +113,7 @@
 
 1. **手写源码**：`patch/src/main/java/org/lwjgl/<pkg>/<Target>Patch.java` 标注 `@Patch(Target.class)`，以 `--release 8` 编译至 `patch/build/classes/java/main/`。
 2. **自动生成**：`:patch:generatePatches` 跳过手写已覆盖签名 `(name, params)`，其余由 `DelegatingMethodEmitter` + `TypeResolver.frameComputingWriter()` 生成 `V1_8` `__LWJGLXGen_<Target>.class` 至 `patch/build/generated/patches/`（不可规划者生成抛异常桩），并输出烘焙前 N:1 原始索引 `patch/build/lwjglx/raw-patches.index`。
-3. **1:1 预烘焙**：通过 `:patch:verifyPatches` 后，`:patch:bakePatches` 直接调用 `patch-tool` 的 `ClassPatcher.bake`（**`MANUAL` 永远排在生成类之前**，未声明重叠签名直接阻断），输出唯一规范化**预烘焙补丁（`BakedPatch`）** `patch/build/generated/baked-patches/lwjglx/patches/<target>.class` 与 SHA-256 `digest` 清单 `/lwjglx/patch.index`（格式 `<internalName>=<64位SHA-256>`）。
+3. **1:1 预烘焙**：通过 `:patch:verifyPatches` 后，`:patch:bakePatches` 经 `JavaExec` 调用 `:patch-tool` 独立 `cli` SourceSet 中的 `ClassPatcher.bake`（**`MANUAL` 永远排在生成类之前**，未声明重叠签名直接阻断），输出唯一规范化**预烘焙补丁（`BakedPatch`）** `patch/build/generated/baked-patches/lwjglx/patches/<target>.class` 与 SHA-256 `digest` 清单 `/lwjglx/patch.index`（格式 `<internalName>=<64位SHA-256>`）。
 
 ---
 

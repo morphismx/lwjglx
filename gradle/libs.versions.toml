@@ -1,7 +1,60 @@
 [versions]
+asm = "9.11.1"
+errorprone = "2.53.0"
+errorpronePlugin = "5.2.0"
+jetbrainsAnnotations = "26.1.0"
+jspecify = "1.0.1"
+junit = "6.0.0"
+lwjgl2 = "2.9.4-nightly-20150209"
+lwjgl3 = "3.4.3"
+nullaway = "0.14.4"
 openJavaFormat = "21.1.2"
 spotless = "8.12.0"
 
 [libraries]
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+asm-commons = { module = "org.ow2.asm:asm-commons", version.ref = "asm" }
+asm-tree = { module = "org.ow2.asm:asm-tree", version.ref = "asm" }
+asm-util = { module = "org.ow2.asm:asm-util", version.ref = "asm" }
+
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+errorprone-gradlePlugin = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorpronePlugin" }
+
+jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrainsAnnotations" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+lwjgl2-core = { module = "org.lwjgl.lwjgl:lwjgl", version.ref = "lwjgl2" }
+lwjgl2-util = { module = "org.lwjgl.lwjgl:lwjgl_util", version.ref = "lwjgl2" }
+
+lwjgl3-core = { module = "org.lwjgl:lwjgl", version.ref = "lwjgl3" }
+lwjgl3-glfw = { module = "org.lwjgl:lwjgl-glfw", version.ref = "lwjgl3" }
+lwjgl3-jemalloc = { module = "org.lwjgl:lwjgl-jemalloc", version.ref = "lwjgl3" }
+lwjgl3-openal = { module = "org.lwjgl:lwjgl-openal", version.ref = "lwjgl3" }
+lwjgl3-opengl = { module = "org.lwjgl:lwjgl-opengl", version.ref = "lwjgl3" }
+
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+
 openJavaFormat-gradlePlugin = { module = "dev.openjavaformat.java-format:dev.openjavaformat.java-format.gradle.plugin", version.ref = "openJavaFormat" }
-spotless-gradlePlugin = { module = "com.diffplug.spotless:com.diffplug.spotless.gradle.plugin", version.ref = "spotless" }
+spotless-gradlePlugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
+
+[bundles]
+asm = [
+    "asm",
+    "asm-tree",
+    "asm-commons",
+]
+lwjgl2-api = [
+    "lwjgl2-core",
+    "lwjgl2-util",
+]
+lwjgl3-api = [
+    "lwjgl3-core",
+    "lwjgl3-glfw",
+    "lwjgl3-jemalloc",
+    "lwjgl3-openal",
+    "lwjgl3-opengl",
+]

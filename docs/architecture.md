@@ -16,7 +16,7 @@
 
 ```mermaid
 flowchart TB
-    subgraph Build["构建期 (build-logic/tooling + patch-tool)"]
+    subgraph Build["构建期 (build-logic + :patch-tool CLI)"]
         Diff["双端类图分析<br/>LWJGLClassGraphs -> ClassGraphDiffer"]
         Diff -->|"SHIM (246)"| ShimBuild["Shim 管线<br/>手写门面 + ASM 生成 -> finalizeShims"]
         Diff -->|"PASS (154)"| Pass["直接使用 LWJGL 3 原生类"]
@@ -84,9 +84,9 @@ flowchart TB
 
 ## 3. 多子项目工程结构与命名空间隔离
 
-项目采用 Gradle Composite Build + 多子项目架构：`patch-tool/`（`includeBuild("patch-tool")`）、`build-logic/`（`includeBuild("build-logic")`）与主工程子项目（`:api`、`:core`、`:shim`、`:patch` + 根聚合/校验项目 `:`）。包命名空间严格内外分离，且自有命名空间下**零 Split-Package**：
+项目采用单一 Gradle Composite Build + 多子项目架构：`build-logic/`（`includeBuild("build-logic")`）与主工程子项目（`:patch-tool`、`:api`、`:core`、`:shim`、`:patch` + 根聚合/校验项目 `:`）。包命名空间严格内外分离，且自有命名空间下**零 Split-Package**：
 
-- **`net.morphismmc.lwjglx.patchtool`**（`patch-tool/`）：纯 ASM 字节码烘焙与流式合并引擎，零 LWJGL 依赖。
+- **`net.morphismmc.lwjglx.patchtool`**（`:patch-tool`）：纯 ASM 字节码烘焙与流式合并引擎，零 LWJGL 依赖；构建期 CLI 入口隔离在独立 `cli` SourceSet 中，不进入发布包。
 - **`net.morphismmc.lwjglx.api`**（`:api`）：宿主编译期集成 API，单包平铺全部公开契约类型，零 LWJGL 依赖。
 - **`net.morphismmc.lwjglx`**（`:core`）：独占根包，承载自有运行时支撑引擎与 `@LWJGL2Api`，对 `org.lwjgl.*` 零反向依赖。
 - 上述 `net.morphismmc.lwjglx.**` 每个生产包目录均须包含 `@NullMarked package-info.java`。
@@ -98,12 +98,14 @@ flowchart TB
 
 ```text
 lwjglx/
-├── patch-tool/               # [includeBuild] 纯 ASM 字节码补丁引擎（内部工程，不单独发布）
-│   └── .../net/morphismmc/lwjglx/patchtool/
-│                             # ClassPatcher, PatchApplier, StampCodec, @Patch, @Replace, @PatchConstructor, @PatchStamp
-├── build-logic/
-│   ├── conventions/          # Java 21 Toolchain、--release 8 生产约定、Spotless、Error Prone + NullAway
-│   └── tooling/              # net.morphismmc.lwjglx.build.{baseline,graph,diff,plan,generate,verify}（编译期直连 patch-tool）
+├── build-logic/              # [includeBuild] 约定插件与构建工具链
+│   ├── .../lwjglx/           # 预编译插件与 DSL（java-base / java-library / tooling + lwjglx { javaVersion / nullaway }）
+│   └── .../net/morphismmc/lwjglx/tooling/
+│                             # LWJGLClassGraphs、task/、graph/、diff/、plan/、generate/、verify/
+├── patch-tool/               # [:patch-tool] 纯 ASM 字节码补丁引擎（内部子项目，复用 lwjglx.java-library，不单独发布）
+│   ├── src/main/.../net/morphismmc/lwjglx/patchtool/
+│   │                         # ClassPatcher, PatchApplier, StampCodec, @Patch, @Replace, @PatchConstructor, @PatchStamp
+│   └── src/cli/...           # [Phase 3] 构建期 CLI 入口（与 main 隔离，供 build-logic 任务通过 JavaExec 调用）
 ├── docs/                     # 架构规格文档集与分阶段实施路线图
 ├── scope/                    # 校验基线清单（known-gaps.txt, known-stubs.txt, reflective-members.txt）
 ├── api/                      # [:api] 宿主编译期集成 API（发布 lwjglx-api，内嵌 patch-tool）
@@ -123,17 +125,18 @@ lwjglx/
 
 ### 3.2 编译目标与静态分析矩阵
 
-所有构建期工具（`build-logic`）与根项目测试（JUnit 6）运行在 **Java 21 Toolchain**；`patch-tool`、全部生产子项目与字节码生成产物统一输出 **Java 8 (`--release 8` / `V1_8`)**，确保 `lwjglx-api.jar` 与 `lwjglx.jar` 兼容 Java 8+ 宿主与 LWJGL 3 基础类文件版本。
+所有构建期工程（`build-logic`）与根项目测试（JUnit 6）运行在 **Java 21 Toolchain**；`:patch-tool`（`main`）、全部生产子项目与字节码生成产物统一输出 **Java 8 (`--release 8` / `V1_8`)**，确保 `lwjglx-api.jar` 与 `lwjglx.jar` 兼容 Java 8+ 宿主与 LWJGL 3 基础类文件版本。
 
 | 项目 / SourceSet | `--release` | 静态检查 | `compileClasspath` | 产出物去向 |
 | :--- | :---: | :--- | :--- | :--- |
-| **`patch-tool` (`main`)** | `8` | Error Prone + **NullAway** | `org.ow2.asm:{asm,asm-tree,asm-commons}`（零 LWJGL 依赖） | 供 `build-logic/tooling` 编译期直连，并内嵌打入 `lwjglx-api.jar` 与 `lwjglx.jar` |
-| **`:api` (`main`)** | `8` | Error Prone + **NullAway** | `patch-tool` + `org.ow2.asm:{asm,asm-tree,asm-commons}`（零 LWJGL 依赖） | 发布为 `lwjglx-api.jar`（含 `patch-tool`），并打入 `lwjglx.jar` |
+| **`:patch-tool` (`main`)** | `8` | Error Prone + **NullAway** | `org.ow2.asm:{asm,asm-tree,asm-commons}`（零 LWJGL 依赖） | 内嵌打入 `lwjglx-api.jar` 与 `lwjglx.jar`，并供 `:patch-tool` `cli` 源集复用 |
+| **`:patch-tool` (`cli`)** | `21` | Error Prone + **NullAway** | `:patch-tool` (`main`) + ASM（零 LWJGL 依赖） | 仅以独立 consumable configuration 供 `build-logic` 任务经 `JavaExec` 子进程调用（不进入发布包） |
+| **`:api` (`main`)** | `8` | Error Prone + **NullAway** | `:patch-tool` + `org.ow2.asm:{asm,asm-tree,asm-commons}`（零 LWJGL 依赖） | 发布为 `lwjglx-api.jar`（含 `:patch-tool` `main`），并打入 `lwjglx.jar` |
 | **`:core` (`main`)** | `8` | Error Prone + **NullAway** | `:api` + `lwjgl3ApiClasspath` + `:core:generateConstantsSource` | 打入 `lwjglx.jar` 根目录 |
 | **`:shim` (`main`)** | `8` | Error Prone（关 NullAway） | `:api` + `:core` + `lwjgl3ApiClasspath` + `:shim:generatedShimsJar` | 经 `:shim:finalizeShims` 校验/打标至 `shim/build/classes/shims/` 后打入 `lwjglx.jar` |
-| **`:patch` (`main`)** | `8` | Error Prone（关 NullAway） | `patch-tool` + `:api` + `:core` + `:shim:finalizeShims` + `:shim:generatedShimsJar` + `lwjgl3ApiClasspath` | 与 `:patch:generatePatches` 一同烘焙至 `patch/build/generated/baked-patches/`（`/lwjglx/patches/**` + `/lwjglx/patch.index`） |
+| **`:patch` (`main`)** | `8` | Error Prone（关 NullAway） | `:patch-tool` + `:api` + `:core` + `:shim:finalizeShims` + `:shim:generatedShimsJar` + `lwjgl3ApiClasspath` | 与 `:patch:generatePatches` 一同烘焙至 `patch/build/generated/baked-patches/`（`/lwjglx/patches/**` + `/lwjglx/patch.index`） |
 | **`:` (`legacyFixture`)** | `8` | 关闭 | **仅 `lwjgl2ApiClasspath`** | 供 `:test` 在隔离 Transforming ClassLoader 下加载 |
-| **`:` (`test`)** | `21` | 关闭 | `patch-tool` + `:api` + `:core` + `:shim` 产物 + `lwjgl3ApiClasspath` + `legacyFixture` + JUnit 6（运行期挂载 `bakePatches`） | `./gradlew test` |
+| **`:` (`test`)** | `21` | 关闭 | `:patch-tool` + `:api` + `:core` + `:shim` 产物 + `lwjgl3ApiClasspath` + `legacyFixture` + JUnit 6（运行期挂载 `bakePatches`） | `./gradlew test` |
 
 ---
 
@@ -141,8 +144,8 @@ lwjglx/
 
 ```mermaid
 flowchart TB
-    subgraph L0["L0: 基线、patch-tool 与 API"]
-        PT["patch-tool (Composite Build)"]
+    subgraph L0["L0: 基线、:patch-tool 与 :api"]
+        PT[":patch-tool:compileJava"]
         Api[":api:compileJava"]
         Base["lwjgl2Api / lwjgl3Api"]
         PT --> Api
@@ -186,18 +189,18 @@ flowchart TB
 1. **`:core` 零反向依赖**：`net.morphismmc.lwjglx.*` 运行时引擎仅使用 `long` 句柄及 JDK / LWJGL 3 / `:api` 类型，严禁引用任何 `org.lwjgl.*` Shim 或 Patch 类型。
 2. **`:shim:generateShims` 仅扫描源文件路径**：仅读取 `shim/src/main` 文件路径生成 `manual-shims.index`，严禁消费 `:shim:compileJava` 输出，避免 `generateShims -> generatedShimsJar -> compileJava -> generateShims` 成环。
 3. **`:shim` 零 `:patch` 依赖**：`:shim` 访问共有类时必须直调 LWJGL 3 原生签名（如 `EFXUtil` 读 `ALState` 后直调 LWJGL 3 `ALC10.alcIsExtensionPresent(long, CharSequence)`，`org.lwjgl.util.glu.*` 直调 `GL11.glGetFloatv`），严禁调用 `:patch` 才注入的 LWJGL 2 签名。
-4. **`patch-tool` 独立 Composite Build 边界**：`build-logic` 先于主工程子项目编译，严禁依赖 `:api`/`:core`/`:shim`/`:patch`；通过将零 LWJGL 依赖的 `patch-tool` 抽离为独立 `includeBuild("patch-tool")`，`build-logic/tooling`（`bakePatches`、`verifyCoverage`、`patchJars`）与主工程（`:api`、`:patch`）均可在编译期直接共享 `ClassPatcher` 与 `PatchApplier`，无需任何运行期反射或 `WorkerExecutor` 类加载器绕路。
+4. **`build-logic -> lwjglx (:patch-tool -> :api -> :core -> :shim -> :patch -> :)` 无环构建边界**：`build-logic` 是仓库唯一的 Composite Build（`includeBuild("build-logic")`），统一承载约定插件与构建工具链，严禁在编译期依赖主工程任何子项目（包括 `:patch-tool`、`:api`、`:core`、`:shim`、`:patch`）；`:patch-tool` 作为根工程普通子项目复用 `lwjglx.java-library`（`lwjglx { javaVersion = 8; nullaway = true }`），其构建期 CLI 入口隔离在独立 `cli` SourceSet 中（绝不打入 `lwjglx-api.jar` / `lwjglx.jar`），由 `build-logic` 的 `bakePatches`、`verifyCoverage`、`patchJars` 任务在运行期经 `JavaExec` 子进程调用。
 
 ---
 
 ## 5. 双构件发布与宿主接入
 
-`patch-tool`、`:core`、`:shim`、`:patch` 均为内部模块不单独发布，对外仅发布双构件：
+`:patch-tool`、`:core`、`:shim`、`:patch` 均为内部模块不单独发布，对外仅发布双构件：
 
 | 构件坐标 | 产出源与内容 | 宿主依赖范围 | 用途 |
 | :--- | :--- | :--- | :--- |
-| **`net.morphismmc:lwjglx-api`** | **`:api`** + **`patch-tool`** 产物（`LWJGLX`、`LWJGLXTransformer`、`WindowBridge`、`SharedContext`、`api` 值类型/枚举，以及内嵌的 `net.morphismmc.lwjglx.patchtool.*`，传递依赖 `asm-commons`） | `implementation` / `compileOnly` | 宿主实现 `WindowBridge` 并挂载转换器，编译期零 `org.lwjgl.*` 污染 |
-| **`net.morphismmc:lwjglx`** | **根项目 `:`** 聚合产物（`patch-tool` + `:api` + `:core` + `:shim` 全部类 + `:patch:bakePatches` 资源；不含离线 `patchJars`） | `runtimeOnly` | 运行期提供全部 LWJGL 2 API、预烘焙补丁（`BakedPatch`）与路由实现 |
+| **`net.morphismmc:lwjglx-api`** | **`:api`** + **`:patch-tool` (`main`)** 产物（`LWJGLX`、`LWJGLXTransformer`、`WindowBridge`、`SharedContext`、`api` 值类型/枚举，以及内嵌的 `net.morphismmc.lwjglx.patchtool.*`，不含 `cli` 源集，传递依赖 `asm-commons`） | `implementation` / `compileOnly` | 宿主实现 `WindowBridge` 并挂载转换器，编译期零 `org.lwjgl.*` 污染 |
+| **`net.morphismmc:lwjglx`** | **根项目 `:`** 聚合产物（`:patch-tool` `main` + `:api` + `:core` + `:shim` 全部类 + `:patch:bakePatches` 资源；不含 `cli` 源集与离线 `patchJars`） | `runtimeOnly` | 运行期提供全部 LWJGL 2 API、预烘焙补丁（`BakedPatch`）与路由实现 |
 
 ### 5.1 宿主接入顺序
 
